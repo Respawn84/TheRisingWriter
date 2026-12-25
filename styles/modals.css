@@ -226,13 +226,18 @@
   cursor: not-allowed;
 }
 
+#modal-ollama-review .modal-body {
+  overflow-y: auto;
+}
+
 #ollama-review-status {
   position: sticky; /* Siempre a la vista mientras llegan párrafos */
-  top: 0;
+  top: -16px; /* Tapa también el margen interior de la ventana */
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 12px;
+  margin-top: -16px;
+  padding: 16px 0 12px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 13px;
