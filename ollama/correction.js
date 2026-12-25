@@ -112,11 +112,12 @@ async function correctText(text, options, { onProgress, onParagraph } = {}) {
 
     if (result.success) {
       paragraphs.push({ line, ...result });
-      await onParagraph?.(result);
+      await onParagraph?.(paragraphs.at(-1));
     } else if (FATAL_CODES.includes(result.code)) {
       return { success: false, code: result.code, error: result.error, paragraphs, total: pending.length };
     } else {
       paragraphs.push({ line, original, error: result.error });
+      await onParagraph?.(paragraphs.at(-1));
     }
   }
   return { success: true, paragraphs, total: pending.length };

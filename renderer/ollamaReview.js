@@ -1,7 +1,9 @@
 // === REVISIÓN DE CORRECCIONES DE OLLAMA (cambios uno a uno) ===
 // Nada se escribe en el editor hasta pulsar «Aplicar aceptados».
 
-// { tabPath, lines, paragraphs } de la revisión en pantalla; null si no hay.
+// Revisión en pantalla; null si no hay:
+// { tabPath, lines, firstLine, firstColumn, paragraphs, running, current,
+//   total, reviewed, edited, error }
 let ollamaReview = null;
 let ollamaReviewRun = 0;
 
@@ -50,56 +52,66 @@ function applyAcceptedToText(currentText, review) {
   return { text: current.join('\n'), applied, discarded };
 }
 
-function setOllamaReviewView(view, message) {
-  document.getElementById('ollama-review-loading').style.display = view === 'loading' ? '' : 'none';
-  document.getElementById('ollama-review-content').style.display = view === 'content' ? '' : 'none';
-  if (view === 'loading') document.querySelector('#ollama-review-loading p').textContent = message;
-  updateOllamaReviewButtons();
-}
-
 // Corrige el tramo [start, end) del editor (toda la escena o la selección).
+// Cada párrafo se pinta en cuanto llega.
 async function startOllamaReview(start, end) {
-  const text = document.getElementById('editor').value;
+  const editor = document.getElementById('editor');
+  const text = editor.value;
   const tab = getActiveTab();
   if (!tab) return;
   const run = ++ollamaReviewRun;
-  ollamaReview = null;
-  document.getElementById('ollama-review-message').textContent = '';
-  setOllamaReviewView('loading', 'Consultando a Ollama...');
+  const before = text.slice(0, start).split('\n');
+  const review = {
+    tabPath: tab.path,
+    lines: text.split('\n'),
+    firstLine: before.length - 1,
+    firstColumn: before[before.length - 1].length,
+    paragraphs: [],
+    running: true, current: 0, total: 0, reviewed: new Set(), edited: 0, error: null
+  };
+  ollamaReview = review;
+  document.getElementById('ollama-review-list').innerHTML = '';
+  updateOllamaReviewStatus();
   openModal('modal-ollama-review');
   // El editor queda debajo del modal: sin foco no recibe teclas por error.
-  document.getElementById('editor').blur();
+  editor.blur();
 
-  const result = await window.electronAPI.ollamaCorrect({ text: text.slice(start, end) });
+  const result = await window.electronAPI.ollamaCorrect({ text: text.slice(start, end), run });
   if (run !== ollamaReviewRun) return;
 
-  const before = text.slice(0, start).split('\n');
-  const paragraphs = (result.paragraphs || []).map(p => ({
-    ...p,
-    line: p.line + before.length - 1,
-    // Solo el primer párrafo de una selección empieza a mitad de línea.
-    column: p.line === 0 ? before[before.length - 1].length : 0,
-    changes: (p.changes || []).map(c => ({ ...c, status: 'pending' }))
-  }));
-  ollamaReview = { tabPath: tab.path, lines: text.split('\n'), paragraphs };
-
-  // Lo que se editó mientras se corregía se descarta ya.
-  const sameTab = getActiveTab()?.path === tab.path;
-  const current = document.getElementById('editor').value.split('\n');
-  const valid = paragraphs.filter(p => sameTab && locateLine(ollamaReview.lines, current, p.line) !== -1);
-  const edited = paragraphs.length - valid.length;
-  ollamaReview.paragraphs = valid;
-
-  const withChanges = valid.filter(p => p.changes.length > 0).length;
-  const parts = [];
-  if (!result.success) parts.push(`Error: ${result.error}`);
-  if (result.total !== undefined) {
-    parts.push(`${paragraphs.length} de ${result.total} párrafos revisados, ${withChanges} con cambios.`);
+  // Por si algún aviso no hubiera llegado antes que el resultado final.
+  (result.paragraphs || []).forEach(addReviewedParagraph);
+  review.running = false;
+  review.total = result.total ?? review.total;
+  if (!result.success && result.code !== 'cancelled') review.error = result.error;
+  if (!review.paragraphs.some(p => p.error || p.changes.length > 0)) {
+    document.getElementById('ollama-review-list').innerHTML = '<p class="empty-state">No hay cambios que revisar.</p>';
   }
-  if (edited > 0) parts.push(`${edited} descartados porque se editaron mientras tanto.`);
-  document.getElementById('ollama-review-message').textContent = parts.join(' ');
-  renderOllamaReview();
-  setOllamaReviewView('content');
+  updateOllamaReviewStatus();
+}
+
+// Añade a la lista un párrafo recién corregido, sin repintar los demás.
+function addReviewedParagraph(p) {
+  const review = ollamaReview;
+  if (review.reviewed.has(p.line)) return;
+  review.reviewed.add(p.line);
+
+  const paragraph = {
+    ...p,
+    line: p.line + review.firstLine,
+    // Solo el primer párrafo de una selección empieza a mitad de línea.
+    column: p.line === 0 ? review.firstColumn : 0,
+    changes: (p.changes || []).map(c => ({ ...c, status: 'pending' }))
+  };
+  // Lo que se editó mientras se corregía se descarta.
+  const current = document.getElementById('editor').value.split('\n');
+  if (getActiveTab()?.path !== review.tabPath || locateLine(review.lines, current, paragraph.line) === -1) {
+    review.edited++;
+    return;
+  }
+  review.paragraphs.push(paragraph);
+  document.getElementById('ollama-review-list')
+    .insertAdjacentHTML('beforeend', renderReviewCard(paragraph, review.paragraphs.length - 1));
 }
 
 // Párrafo con los cambios marcados dentro del texto.
@@ -120,33 +132,48 @@ function describeChangeSide(text) {
   return escapeHtml(text.trim() === '' ? '␣'.repeat(text.length) : text);
 }
 
-function renderOllamaReview() {
-  const list = document.getElementById('ollama-review-list');
-  list.innerHTML = ollamaReview.paragraphs.map((p, pi) => {
-    if (p.error) {
-      return `<div class="ollama-card suspicious"><div class="ollama-card-warning">⚠ ${escapeHtml(p.error)} El párrafo no se toca.</div>
-        <div class="ollama-card-text">${escapeHtml(p.original)}</div></div>`;
-    }
-    if (p.changes.length === 0) return '';
-    const suspicious = p.reasons.length > 0;
-    const rows = p.changes.map((c, ci) => `
-      <div class="ollama-change ${c.status}">
-        <span>${describeChangeSide(c.original)} → ${describeChangeSide(c.replacement)}</span>
-        <button class="btn-secondary" data-p="${pi}" data-c="${ci}" data-status="accepted">✓ Aceptar</button>
-        <button class="btn-secondary" data-p="${pi}" data-c="${ci}" data-status="rejected">✕ Rechazar</button>
-      </div>`).join('');
-    return `<div class="ollama-card${suspicious ? ' suspicious' : ''}">
-      ${suspicious ? `<div class="ollama-card-warning">⚠ Sospechoso: ${escapeHtml(p.reasons.join('. '))}</div>` : ''}
-      <div class="ollama-card-text">${renderInlineChanges(p)}</div>${rows}</div>`;
-  }).join('') || '<p class="empty-state">No hay cambios que revisar.</p>';
-  updateOllamaReviewButtons();
+function renderReviewCard(p, pi) {
+  if (p.error) {
+    return `<div class="ollama-card suspicious"><div class="ollama-card-warning">⚠ ${escapeHtml(p.error)} El párrafo no se toca.</div>
+      <div class="ollama-card-text">${escapeHtml(p.original)}</div></div>`;
+  }
+  if (p.changes.length === 0) return '';
+  const suspicious = p.reasons.length > 0;
+  const rows = p.changes.map((c, ci) => `
+    <div class="ollama-change ${c.status}">
+      <span>${describeChangeSide(c.original)} → ${describeChangeSide(c.replacement)}</span>
+      <button class="btn-secondary" data-p="${pi}" data-c="${ci}" data-status="accepted">✓ Aceptar</button>
+      <button class="btn-secondary" data-p="${pi}" data-c="${ci}" data-status="rejected">✕ Rechazar</button>
+    </div>`).join('');
+  return `<div class="ollama-card${suspicious ? ' suspicious' : ''}">
+    ${suspicious ? `<div class="ollama-card-warning">⚠ Sospechoso: ${escapeHtml(p.reasons.join('. '))}</div>` : ''}
+    <div class="ollama-card-text">${renderInlineChanges(p)}</div>${rows}</div>`;
 }
 
-function updateOllamaReviewButtons() {
-  const changes = ollamaReview ? ollamaReview.paragraphs.flatMap(p => p.changes) : [];
+// Línea de estado y botones.
+function updateOllamaReviewStatus() {
+  const r = ollamaReview;
+  const changes = r ? r.paragraphs.flatMap(p => p.changes) : [];
   const accepted = changes.filter(c => c.status === 'accepted').length;
+  const running = !!r?.running;
+
+  const parts = [];
+  if (r?.error) parts.push(`Error: ${r.error}`);
+  if (running) {
+    parts.push(r.total ? `Corrigiendo párrafo ${r.current} de ${r.total}...` : 'Consultando a Ollama...');
+  } else if (r?.total) {
+    parts.push(`${r.reviewed.size} de ${r.total} párrafos revisados.`);
+  }
+  if (r?.reviewed.size) parts.push(`${r.paragraphs.filter(p => p.changes.length > 0).length} con cambios.`);
+  if (r?.edited) parts.push(`${r.edited} descartados porque se editaron mientras tanto.`);
+  document.getElementById('ollama-review-message').textContent = parts.join(' ');
+  document.getElementById('ollama-review-spinner').style.display = running ? '' : 'none';
+
+  const stop = document.getElementById('btn-ollama-stop');
+  stop.style.display = running ? '' : 'none';
   const apply = document.getElementById('btn-ollama-apply');
-  apply.disabled = accepted === 0;
+  apply.disabled = running || accepted === 0;
+  apply.title = running ? 'Espera a que termine o pulsa Detener' : '';
   apply.textContent = `Aplicar aceptados (${accepted})`;
   document.getElementById('btn-ollama-accept-all').disabled = changes.length === 0;
 }
@@ -160,7 +187,7 @@ function acceptAllReliable(paragraphs) {
 }
 
 function applyOllamaReview() {
-  if (!ollamaReview) return;
+  if (!ollamaReview || ollamaReview.running) return;
   if (getActiveTab()?.path !== ollamaReview.tabPath) {
     showNotification('La escena abierta ha cambiado: no se aplica nada', true);
     return;
@@ -193,19 +220,29 @@ function setupOllamaReviewListeners() {
   document.getElementById('ollama-review-list').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-status]');
     if (!button || !ollamaReview) return;
-    const change = ollamaReview.paragraphs[button.dataset.p].changes[button.dataset.c];
+    const paragraph = ollamaReview.paragraphs[button.dataset.p];
+    const change = paragraph.changes[button.dataset.c];
     // Pulsar otra vez la misma opción la deshace.
     change.status = change.status === button.dataset.status ? 'pending' : button.dataset.status;
-    renderOllamaReview();
+    button.closest('.ollama-card').outerHTML = renderReviewCard(paragraph, Number(button.dataset.p));
+    updateOllamaReviewStatus();
   });
   document.getElementById('btn-ollama-accept-all').addEventListener('click', () => {
     if (!ollamaReview) return;
     acceptAllReliable(ollamaReview.paragraphs);
-    renderOllamaReview();
+    document.getElementById('ollama-review-list').innerHTML = ollamaReview.paragraphs.map(renderReviewCard).join('');
+    updateOllamaReviewStatus();
+  });
+  // Detener conserva lo ya corregido; Cancelar lo descarta.
+  document.getElementById('btn-ollama-stop').addEventListener('click', () => {
+    window.electronAPI.ollamaCancel('correct');
   });
   document.getElementById('btn-ollama-apply').addEventListener('click', applyOllamaReview);
-  window.electronAPI.onOllamaProgress(({ current, total }) => {
-    document.querySelector('#ollama-review-loading p').textContent = `Corrigiendo párrafo ${current} de ${total}...`;
+  window.electronAPI.onOllamaProgress(({ run, current, total, paragraph }) => {
+    if (run !== ollamaReviewRun || !ollamaReview) return;
+    if (paragraph) addReviewedParagraph(paragraph);
+    else Object.assign(ollamaReview, { current, total });
+    updateOllamaReviewStatus();
   });
 }
 

@@ -804,17 +804,15 @@
         <button class="btn-close">✕</button>
       </div>
       <div class="modal-body">
-        <div id="ollama-review-loading" class="loading">
-          <div class="spinner"></div>
-          <p>Consultando a Ollama...</p>
-        </div>
-        <div id="ollama-review-content" style="display: none">
+        <div id="ollama-review-status">
+          <div id="ollama-review-spinner" class="spinner"></div>
           <p id="ollama-review-message"></p>
-          <div id="ollama-review-list"></div>
         </div>
+        <div id="ollama-review-list"></div>
       </div>
       <div class="modal-footer">
         <button class="btn-cancel">Cancelar</button>
+        <button id="btn-ollama-stop" class="btn-secondary" title="Para aquí y conserva lo ya corregido">⏹ Detener</button>
         <button id="btn-ollama-accept-all" class="btn-secondary" title="Los párrafos sospechosos quedan fuera">✓ Aceptar todo (salvo sospechosos)</button>
         <button id="btn-ollama-apply" class="btn-primary">Aplicar aceptados (0)</button>
       </div>

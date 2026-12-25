@@ -221,8 +221,19 @@
 }
 
 /* CORRECCIÓN CON OLLAMA (cambios uno a uno) */
-#ollama-review-message {
-  margin-bottom: 12px;
+#modal-ollama-review .modal-footer button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#ollama-review-status {
+  position: sticky; /* Siempre a la vista mientras llegan párrafos */
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 13px;
 }

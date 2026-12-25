@@ -78,6 +78,17 @@ test('tiempo máximo agotado y cancelación', async t => {
   assert.equal((await correctParagraph('Uno.', { baseUrl, model, signal: controller.signal })).code, 'cancelled');
 });
 
+test('al cancelar a medias se conserva lo ya corregido', async t => {
+  const { baseUrl } = await fakeOllama(t, [{ texto: 'Uno.' }, () => {}]);
+  const controller = new AbortController();
+  const r = await correctText('Uno.\nDos.', { baseUrl, model, signal: controller.signal }, {
+    onProgress: p => { if (p.current === 2) setTimeout(() => controller.abort(), 50); }
+  });
+  assert.equal(r.code, 'cancelled');
+  assert.deepEqual(r.paragraphs.map(p => p.corrected), ['Uno.']);
+  assert.equal(r.total, 2);
+});
+
 // --- Comillas ---
 
 test('comillas rectas: ida y vuelta', () => {
@@ -161,8 +172,10 @@ test('los espacios que añada el modelo se descartan', async t => {
 
 test('un párrafo inválido no detiene los demás', async t => {
   const { baseUrl } = await fakeOllama(t, ['mal', 'mal', { texto: 'Dos.' }]);
-  const r = await correctText('Uno.\nDos.', { baseUrl, model });
+  const notified = [];
+  const r = await correctText('Uno.\nDos.', { baseUrl, model }, { onParagraph: p => notified.push(p) });
   assert.equal(r.success, true);
+  assert.deepEqual(notified, r.paragraphs); // se avisa de cada uno, también del fallido
   assert.ok(r.paragraphs[0].error);
   assert.equal(r.paragraphs[0].changes, undefined);
   assert.equal(r.paragraphs[1].corrected, 'Dos.');

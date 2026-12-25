@@ -27,13 +27,22 @@ function registerOllamaHandlers(ipcMain, { readConfig, logTrace }) {
     inputTokens: result.inputTokens, outputTokens: result.outputTokens, cost: 0
   });
 
-  ipcMain.handle('ollama-correct', (event, { text }) =>
-    runTask('correct', readConfig, options => correctText(text, options, {
-      onProgress: progress => {
-        if (!event.sender.isDestroyed()) event.sender.send('ollama-progress', progress);
-      },
-      onParagraph: r => trace('corregir', options.model, r.original, r.corrected, r)
-    })));
+  // Avisa de cada párrafo en cuanto está listo. `run` identifica la revisión,
+  // para que la ventana ignore los avisos de una que ya se canceló.
+  ipcMain.handle('ollama-correct', (event, { text, run }) => {
+    const notify = data => {
+      if (!event.sender.isDestroyed()) event.sender.send('ollama-progress', { run, ...data });
+    };
+    return runTask('correct', readConfig, options => correctText(text, options, {
+      onProgress: notify,
+      onParagraph: async paragraph => {
+        notify({ paragraph });
+        if (!paragraph.error) {
+          await trace('corregir', options.model, paragraph.original, paragraph.corrected, paragraph);
+        }
+      }
+    }));
+  });
 
   // `paragraph` es la línea donde está la palabra; start/end, su posición en ella.
   ipcMain.handle('ollama-synonyms', (event, { paragraph, start, end }) =>
