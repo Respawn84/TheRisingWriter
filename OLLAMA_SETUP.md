@@ -7,8 +7,8 @@ Ollama te permite usar modelos de IA en local, **sin coste y sin conexión a int
 ## ¿Qué necesitas?
 
 - **macOS 12+** (Apple Silicon o Intel)
-- **~3 GB de espacio libre** para el modelo recomendado (qwen2.5:3b)
-- **~4 GB de RAM** disponibles (el modelo carga en memoria)
+- **~7 GB de espacio libre** para el modelo recomendado (qwen3.5:9b)
+- **16 GB de RAM** recomendados (el modelo carga en memoria)
 
 ---
 
@@ -30,23 +30,16 @@ ollama --version
 
 ## 2. Descargar un modelo
 
-The Rising Writer funciona con modelos de la familia **Qwen 2.5 Instruct**. Los más usados:
-
-| Modelo | Tamaño | RAM mínima | Calidad | Velocidad |
-|--------|--------|------------|---------|-----------|
-| `qwen2.5:3b-instruct` | ~2 GB | 4 GB | Buena | ⚡ Rápido |
-| `qwen2.5:7b-instruct` | ~5 GB | 8 GB | Mejor | Moderado |
-
-**Recomendado para empezar** (modelo por defecto en la app):
+El modelo por defecto en la app es `qwen3.5:9b`:
 
 ```bash
-ollama pull qwen2.5:3b-instruct
+ollama pull qwen3.5:9b
 ```
 
-Si tu Mac tiene 16 GB o más de RAM y quieres mejor calidad:
+Si va lento en tu Mac, prueba el pequeño y escribe su nombre en la configuración:
 
 ```bash
-ollama pull qwen2.5:7b-instruct
+ollama pull qwen3.5:4b
 ```
 
 Comprueba los modelos instalados en cualquier momento:
@@ -79,15 +72,27 @@ Puedes verificar que está activo abriendo en el navegador: `http://localhost:11
 ## 4. Configurar en The Rising Writer
 
 1. Abre la app y ve a **IA → Configuración**
-2. Selecciona **Ollama (local, gratis)** en el selector de proveedor
+2. Elige **Ollama (local, gratis)** en **Corrección**, en **Sinónimos** o en ambos. El resto de acciones tiene su propio selector
 3. Ajusta los campos:
    - **URL**: `http://localhost:11434` (no toques esto salvo que uses un servidor remoto)
-   - **Modelo**: el nombre exacto que devuelve `ollama list`, por ejemplo `qwen2.5:3b-instruct`
-   - **Temperatura**: `0.20` por defecto — funciona bien para corrección y revisión
+   - **Modelo**: el nombre exacto que devuelve `ollama list`, por ejemplo `qwen3.5:9b`
+   - **Temperatura**: solo afecta a mejorar, expandir y verbos auxiliares. Corrección y sinónimos usan siempre `0`
 4. La app comprueba automáticamente si Ollama está activo y muestra los modelos disponibles
 5. Haz clic en **Guardar**
 
-El indicador en la barra inferior mostrará `IA: Ollama (qwen2.5:3b-instruct)` cuando la conexión sea correcta.
+---
+
+## Cómo funciona la corrección
+
+- Se envía un párrafo cada vez y nada cambia en tu texto hasta que aceptas los cambios y pulsas **Aplicar aceptados**.
+- Los párrafos **sospechosos** (cambia el número de palabras o de signos, o una palabra es muy distinta) se ven destacados y quedan fuera de «Aceptar todo».
+- Si Ollama falla se muestra el error. El texto nunca se envía a Claude en su lugar.
+
+Para comparar modelos con frases de ejemplo:
+
+```bash
+node test/ollama-real.js qwen3.5:4b
+```
 
 ---
 
@@ -97,11 +102,9 @@ El slider de temperatura controla el grado de variación en las respuestas:
 
 | Valor | Comportamiento |
 |-------|---------------|
-| `0.0 – 0.2` | Muy determinista. Ideal para corrección ortotipográfica |
+| `0.0 – 0.2` | Muy determinista. Respuestas estables |
 | `0.3 – 0.5` | Equilibrado. Bueno para revisión y mejora de texto |
-| `0.6 – 1.0` | Creativo y variable. Útil para expansión y sinónimos |
-
-Para **corrección y revisión**, mantén la temperatura cerca de `0.2`.
+| `0.6 – 1.0` | Creativo y variable. Útil para expansión |
 
 ---
 
@@ -110,7 +113,7 @@ Para **corrección y revisión**, mantén la temperatura cerca de `0.2`.
 **«Ollama no detectado. Arráncalo con: ollama serve»**
 Ollama no está corriendo. Abre Terminal y ejecuta `ollama serve`, o abre la app Ollama desde tu carpeta de Aplicaciones.
 
-**«Ollama error 404»**
+**«El modelo … no está instalado»** u **«Ollama error 404»**
 El modelo escrito en la configuración no existe o tiene un nombre incorrecto. Comprueba con `ollama list` que el nombre coincide exactamente con lo que tienes en la app.
 
 **La respuesta tarda mucho**

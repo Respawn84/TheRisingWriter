@@ -220,6 +220,62 @@
   line-height: 1.6;
 }
 
+/* CORRECCIÓN CON OLLAMA (cambios uno a uno) */
+#modal-ollama-review .modal-footer button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#modal-ollama-review .modal-body {
+  overflow-y: auto;
+}
+
+#ollama-review-status {
+  position: sticky; /* Siempre a la vista mientras llegan párrafos */
+  top: -16px; /* Tapa también el margen interior de la ventana */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: -16px;
+  padding: 16px 0 12px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ollama-card {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ollama-card.suspicious { border: 2px solid var(--danger); }
+.ollama-card-warning { color: var(--danger); font-size: 13px; }
+.ollama-card-text { white-space: pre-wrap; margin-bottom: 6px; }
+
+.ollama-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-left: 3px solid transparent;
+}
+
+.ollama-change > span { flex: 1; }
+.ollama-change.accepted { border-left-color: var(--success); }
+.ollama-change.rejected { opacity: 0.5; }
+
+.synonym-option {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  text-align: left;
+}
+
 /* HEADER */
 .modal-header {
   padding: 16px;

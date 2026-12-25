@@ -4,6 +4,7 @@
   position: absolute;
   bottom: 44px;
   right: 0;
+  z-index: 10; /* El editor tiene z-index 1 y lo tapaba */
   width: 400px;
   height: 400px;
   background: var(--bg-secondary);

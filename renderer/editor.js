@@ -125,11 +125,7 @@ function setupEditorContextMenu() {
     }
     
     // Acciones IA
-    if (state.selectedText && state.aiConnected) {
-      callClaude(action);
-    } else if (!state.aiConnected) {
-      showNotification('IA no configurada');
-    }
+    runAIAction(action);
   });
 }
 

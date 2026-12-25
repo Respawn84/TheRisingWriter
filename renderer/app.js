@@ -71,6 +71,7 @@ function setupAllListeners() {
   setupFindReplaceListeners();
   setupAIPanelListeners();
   setupSceneReviewListeners();
+  setupOllamaReviewListeners();
   setupEditorialReviewListeners();
   setupNewProjectListeners();
   setupMindMapListeners();

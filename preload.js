@@ -27,6 +27,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getApiKey: () => ipcRenderer.invoke('get-api-key'),
   callClaude: (params) => ipcRenderer.invoke('call-claude', params),
   checkOllama: () => ipcRenderer.invoke('check-ollama'),
+  ollamaCorrect: (params) => ipcRenderer.invoke('ollama-correct', params),
+  ollamaSynonyms: (params) => ipcRenderer.invoke('ollama-synonyms', params),
+  ollamaCancel: (task) => ipcRenderer.invoke('ollama-cancel', task),
+  onOllamaProgress: (callback) => ipcRenderer.on('ollama-progress', (_, data) => callback(data)),
   detectAuxiliaryVerbs: (params) => ipcRenderer.invoke('detect-auxiliary-verbs', params),
   
   // Pricing y stats
