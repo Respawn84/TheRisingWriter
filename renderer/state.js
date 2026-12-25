@@ -52,6 +52,15 @@ async function checkAIStatus() {
       text.textContent = 'IA: No configurada';
     }
   }
+
+  // Tareas que usan un proveedor distinto del general
+  const names = { claude: 'Claude', ollama: 'Ollama' };
+  if (config.correctionProvider !== config.provider) {
+    text.textContent += ` · Corrección: ${names[config.correctionProvider]}`;
+  }
+  if (config.synonymsProvider !== config.provider) {
+    text.textContent += ` · Sinónimos: ${names[config.synonymsProvider]}`;
+  }
 }
 
 function updateAIStatus() {

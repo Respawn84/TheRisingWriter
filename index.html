@@ -555,7 +555,19 @@
         <button class="btn-close">✕</button>
       </div>
       <div class="modal-body">
-        <label>Proveedor de IA:</label>
+        <label>Corrección:</label>
+          <select id="select-correction-provider" class="modal-input">
+            <option value="claude">Claude (API Anthropic)</option>
+            <option value="ollama">Ollama (local, gratis)</option>
+          </select>
+
+          <label>Sinónimos:</label>
+          <select id="select-synonyms-provider" class="modal-input">
+            <option value="claude">Claude (API Anthropic)</option>
+            <option value="ollama">Ollama (local, gratis)</option>
+          </select>
+
+        <label>Resto de acciones (mejorar, expandir, verbos auxiliares):</label>
         <div class="provider-toggle">
           <label class="provider-option">
             <input type="radio" name="ai-provider" value="claude" id="radio-provider-claude">
@@ -596,23 +608,23 @@
           <input type="text" id="input-ollama-url" class="modal-input" placeholder="http://localhost:11434">
 
           <label>Modelo Ollama:</label>
-          <input type="text" id="input-ollama-model" class="modal-input" placeholder="qwen2.5:7b-instruct">
+          <input type="text" id="input-ollama-model" class="modal-input" placeholder="qwen3.5:9b">
           <p class="field-hint">Nombre exacto del modelo instalado. Comprueba con <code>ollama list</code>.</p>
 
           <label>Temperatura: <span id="ollama-temp-display">0.2</span></label>
           <input type="range" id="input-ollama-temperature" class="modal-input" min="0" max="1" step="0.05" value="0.2">
-          <p class="field-hint">0 = respuestas muy deterministas (recomendado para corrección). 1 = máxima creatividad.</p>
+          <p class="field-hint">0 = respuestas muy deterministas. 1 = máxima creatividad. Corrección y sinónimos usan siempre 0.</p>
 
           <label>Timeout de conexión (segundos):</label>
           <input type="number" id="input-ollama-timeout" class="modal-input" min="10" step="10" value="120">
-          <p class="field-hint">Tiempo máximo de espera por la respuesta del modelo. Modelos más grandes (7B, 14B...) pueden necesitar más de 120s.</p>
+          <p class="field-hint">Tiempo máximo de espera por la respuesta del modelo. Modelos más grandes (7B, 14B...) pueden necesitar más de 120s. Corrección y sinónimos usan siempre 120s.</p>
 
           <div id="ollama-status" class="field-hint"></div>
         </div>
 
         <!-- Sección Envío de texto (corrector ortotipográfico) -->
         <div id="section-send-mode">
-          <h4 style="margin-top: 20px;">📤 Envío del texto (corrector ortotipográfico)</h4>
+          <h4 style="margin-top: 20px;">📤 Envío del texto (corrector con Claude y verbos auxiliares)</h4>
           <div class="provider-toggle">
             <label class="provider-option">
               <input type="radio" name="send-mode" value="full" id="radio-send-full">
@@ -625,7 +637,7 @@
           </div>
           <label>Líneas por fragmento:</label>
           <input type="number" id="input-fragment-lines" class="modal-input" min="1" step="1" value="20">
-          <p class="field-hint">Solo aplica cuando se elige "Enviar en fragmentos". Fragmentos más pequeños dan al modelo menos contexto pero son más fiables con modelos locales pequeños; fragmentos grandes (o "escena completa") funcionan mejor con Claude.</p>
+          <p class="field-hint">Solo aplica cuando se elige "Enviar en fragmentos". La corrección con Ollama va siempre párrafo a párrafo. Fragmentos más pequeños dan al modelo menos contexto pero son más fiables con modelos locales pequeños; fragmentos grandes (o "escena completa") funcionan mejor con Claude.</p>
         </div>
 
         <div id="ai-config-error" class="error hidden"></div>
@@ -645,7 +657,7 @@
         <button class="btn-close">✕</button>
       </div>
       <div class="modal-body prompts-config-body">
-        <p class="field-hint">Instrucciones (system prompt) que recibe el modelo para cada acción. Ajusta el texto si el modelo hace más cambios de los que debería (p. ej. "Revisar Escena" usa el prompt de Corregir).</p>
+        <p class="field-hint">Instrucciones (system prompt) que recibe el modelo para cada acción. Ajusta el texto si el modelo hace más cambios de los que debería (p. ej. "Revisar Escena" usa el prompt de Corregir). Corregir y Sinónimos solo se usan con Claude: con Ollama las instrucciones son fijas.</p>
 
         <div class="prompt-field">
           <label>Corregir (usado también por «Revisar Escena»):</label>
@@ -780,6 +792,31 @@
       <div class="modal-footer">
         <button class="btn-cancel">Cancelar</button>
         <button id="btn-apply-scene-review" class="btn-primary">✓ Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-ollama-review" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-xlarge">
+      <div class="modal-header">
+        <h3>🔍 Corrección con Ollama</h3>
+        <button class="btn-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="ollama-review-loading" class="loading">
+          <div class="spinner"></div>
+          <p>Consultando a Ollama...</p>
+        </div>
+        <div id="ollama-review-content" style="display: none">
+          <p id="ollama-review-message"></p>
+          <div id="ollama-review-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel">Cancelar</button>
+        <button id="btn-ollama-accept-all" class="btn-secondary" title="Los párrafos sospechosos quedan fuera">✓ Aceptar todo (salvo sospechosos)</button>
+        <button id="btn-ollama-apply" class="btn-primary">Aplicar aceptados (0)</button>
       </div>
     </div>
   </div>
@@ -1123,6 +1160,7 @@
   <script src="renderer/exportEpub.js"></script>
   <script src="renderer/aiPanel.js"></script>
   <script src="renderer/sceneReview.js"></script>
+  <script src="renderer/ollamaReview.js"></script>
   <script src="renderer/editorialReview.js"></script>
   <script src="renderer/repairProject.js"></script>
   <script src="renderer/newProject.js"></script>

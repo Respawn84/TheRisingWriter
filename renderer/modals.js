@@ -77,10 +77,16 @@ async function loadStats() {
 }
 
 // === MODAL CONFIGURACIÓN IA ===
-function toggleProviderSections(provider) {
-  const isOllama = provider === 'ollama';
-  document.getElementById('section-claude').classList.toggle('hidden', isOllama);
-  document.getElementById('section-ollama').classList.toggle('hidden', !isOllama);
+// Muestra la sección de cada proveedor que use alguna tarea.
+function toggleProviderSections() {
+  const used = [
+    document.querySelector('input[name="ai-provider"]:checked')?.value,
+    document.getElementById('select-correction-provider').value,
+    document.getElementById('select-synonyms-provider').value
+  ];
+  document.getElementById('section-claude').classList.toggle('hidden', !used.includes('claude'));
+  document.getElementById('section-ollama').classList.toggle('hidden', !used.includes('ollama'));
+  if (used.includes('ollama')) updateOllamaStatus();
 }
 
 async function loadAIConfig() {
@@ -92,7 +98,9 @@ async function loadAIConfig() {
   // Proveedor
   const provider = config.provider || 'claude';
   document.querySelector(`input[name="ai-provider"][value="${provider}"]`).checked = true;
-  toggleProviderSections(provider);
+  document.getElementById('select-correction-provider').value = config.correctionProvider;
+  document.getElementById('select-synonyms-provider').value = config.synonymsProvider;
+  toggleProviderSections();
 
   // Claude
   document.getElementById('input-api-key').value = config.apiKey || '';
@@ -102,7 +110,7 @@ async function loadAIConfig() {
 
   // Ollama
   document.getElementById('input-ollama-url').value = config.ollamaUrl || 'http://localhost:11434';
-  document.getElementById('input-ollama-model').value = config.ollamaModel || 'qwen2.5:7b-instruct';
+  document.getElementById('input-ollama-model').value = config.ollamaModel;
   const temp = config.ollamaTemperature !== undefined ? config.ollamaTemperature : 0.2;
   document.getElementById('input-ollama-temperature').value = temp;
   document.getElementById('ollama-temp-display').textContent = parseFloat(temp).toFixed(2);
@@ -113,9 +121,6 @@ async function loadAIConfig() {
   document.querySelector(`input[name="send-mode"][value="${sendMode}"]`).checked = true;
   document.getElementById('input-fragment-lines').value = config.fragmentLines || 20;
   document.getElementById('input-fragment-lines').disabled = sendMode !== 'fragments';
-
-  // Verificar estado de Ollama si es el proveedor activo
-  if (provider === 'ollama') updateOllamaStatus();
 }
 
 async function updateOllamaStatus() {
@@ -136,6 +141,8 @@ async function saveAIConfig() {
   const provider = document.querySelector('input[name="ai-provider"]:checked')?.value || 'claude';
   const config = {
     provider,
+    correctionProvider: document.getElementById('select-correction-provider').value,
+    synonymsProvider: document.getElementById('select-synonyms-provider').value,
     apiKey: document.getElementById('input-api-key').value.trim(),
     model: document.getElementById('select-model').value,
     ollamaUrl: document.getElementById('input-ollama-url').value.trim(),
@@ -296,12 +303,8 @@ function setupModalListeners() {
   });
 
   // Toggle proveedor
-  document.querySelectorAll('input[name="ai-provider"]').forEach(radio => {
-    radio.addEventListener('change', (e) => {
-      toggleProviderSections(e.target.value);
-      if (e.target.value === 'ollama') updateOllamaStatus();
-    });
-  });
+  document.querySelectorAll('input[name="ai-provider"], #select-correction-provider, #select-synonyms-provider')
+    .forEach(input => input.addEventListener('change', toggleProviderSections));
 
   // Slider de temperatura — actualizar display en tiempo real
   document.getElementById('input-ollama-temperature').addEventListener('input', (e) => {

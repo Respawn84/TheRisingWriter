@@ -16,7 +16,12 @@ async function reviewScene() {
     showNotification('La escena está vacía', true);
     return;
   }
-  if (!state.aiConnected) {
+  const config = await window.electronAPI.getAIConfig();
+  if (config.correctionProvider === 'ollama') {
+    startOllamaReview(0, original.length);
+    return;
+  }
+  if (!config.apiKey) {
     showNotification('IA no configurada', true);
     return;
   }
@@ -41,7 +46,7 @@ async function reviewScene() {
   // para distinguir diálogo («—») de pensamiento («« »»), algo que se perdía
   // corrigiendo línea a línea de forma aislada. Mandar la escena entera evita
   // ese troceo pero multiplica el tamaño de cada llamada.
-  const { sendMode, fragmentLines } = await window.electronAPI.getAIConfig();
+  const { sendMode, fragmentLines } = config;
   const result = sendMode === 'fragments'
     ? await correctSceneInBatches(original, loadingText, fragmentLines || 20)
     : await window.electronAPI.callClaude({ selectedText: original, action: 'corregir', maxTokens: 8000 });

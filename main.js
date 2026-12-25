@@ -5,6 +5,8 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 require('dotenv').config();
+const { registerOllamaHandlers } = require('./ollama/ipc');
+const { DEFAULT_MODEL: DEFAULT_OLLAMA_MODEL } = require('./ollama/client');
 
 let mainWindow;
 
@@ -730,13 +732,21 @@ async function readAIConfig() {
   } catch {
     stored = {};
   }
+  // Configuración anterior al selector por tarea: el modelo por defecto de
+  // entonces (qwen2.5) se sustituye por el actual.
+  if (stored.correctionProvider === undefined && stored.ollamaModel === 'qwen2.5:7b-instruct') {
+    stored.ollamaModel = DEFAULT_OLLAMA_MODEL;
+  }
   return {
     apiKey: stored.apiKey || process.env.ANTHROPIC_API_KEY || '',
     model: stored.model || DEFAULT_MODEL,
     // Proveedor: 'claude' (API Anthropic) u 'ollama' (local).
+    // Es el general: corrección y sinónimos tienen el suyo propio.
     provider: stored.provider || 'claude',
+    correctionProvider: stored.correctionProvider || stored.provider || 'claude',
+    synonymsProvider: stored.synonymsProvider || stored.provider || 'claude',
     ollamaUrl: stored.ollamaUrl || 'http://localhost:11434',
-    ollamaModel: stored.ollamaModel || 'qwen2.5:7b-instruct',
+    ollamaModel: stored.ollamaModel || DEFAULT_OLLAMA_MODEL,
     ollamaTemperature: stored.ollamaTemperature !== undefined ? parseFloat(stored.ollamaTemperature) : 0.2,
     // Timeout de la petición de chat a Ollama, en segundos. Modelos más grandes
     // (7B, 14B...) pueden tardar más de los 120s por defecto en máquinas modestas.
@@ -762,7 +772,7 @@ ipcMain.handle('get-ai-config', async () => {
   return await readAIConfig();
 });
 
-ipcMain.handle('save-ai-config', async (event, { apiKey, model, provider, ollamaUrl, ollamaModel, ollamaTemperature, ollamaTimeout, sendMode, fragmentLines }) => {
+ipcMain.handle('save-ai-config', async (event, { apiKey, model, provider, correctionProvider, synonymsProvider, ollamaUrl, ollamaModel, ollamaTemperature, ollamaTimeout, sendMode, fragmentLines }) => {
   try {
     await fs.writeFile(
       AI_CONFIG_FILE,
@@ -770,8 +780,10 @@ ipcMain.handle('save-ai-config', async (event, { apiKey, model, provider, ollama
         apiKey: apiKey || '',
         model: model || DEFAULT_MODEL,
         provider: provider || 'claude',
+        correctionProvider: correctionProvider || provider || 'claude',
+        synonymsProvider: synonymsProvider || provider || 'claude',
         ollamaUrl: ollamaUrl || 'http://localhost:11434',
-        ollamaModel: ollamaModel || 'qwen2.5:7b-instruct',
+        ollamaModel: ollamaModel || DEFAULT_OLLAMA_MODEL,
         ollamaTemperature: ollamaTemperature !== undefined ? parseFloat(ollamaTemperature) : 0.2,
         ollamaTimeout: ollamaTimeout !== undefined ? parseInt(ollamaTimeout, 10) : 120,
         sendMode: sendMode === 'full' ? 'full' : 'fragments',
@@ -979,7 +991,17 @@ ipcMain.handle('call-claude', async (event, { selectedText, action, maxTokens })
     // y se comparten entre el proveedor Claude y el proveedor Ollama.
     const prompts = await readPromptsConfig();
 
-    if (config.provider === 'ollama') {
+    // Corrección y sinónimos con Ollama tienen su propio canal, con JSON
+    // validado (ollama/ipc.js): aquí solo llegan si usan Claude.
+    const taskProvider = {
+      corregir: config.correctionProvider,
+      sinonimos: config.synonymsProvider
+    }[action];
+    if (taskProvider === 'ollama') {
+      return { success: false, error: 'Esta tarea está configurada para Ollama.' };
+    }
+
+    if (!taskProvider && config.provider === 'ollama') {
       return await callOllama({ selectedText, action, config, prompts });
     }
 
@@ -1268,6 +1290,8 @@ ipcMain.handle('detect-auxiliary-verbs', async (event, { text }) => {
     return { success: false, error: error.message };
   }
 });
+
+registerOllamaHandlers(ipcMain, { readConfig: readAIConfig, logTrace: logAITrace });
 
 // Handler para verificar disponibilidad de Ollama desde el renderer.
 ipcMain.handle('check-ollama', async () => {

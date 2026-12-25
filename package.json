@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "test": "node --test test/*.test.js",
     "build": "./build.sh",
     "build:arm64": "electron-builder --mac --arm64",
     "build:x64": "electron-builder --mac --x64",
@@ -66,7 +67,8 @@
       "!build.sh",
       "!.gitignore",
       "!.env",
-      "!README.md"
+      "!README.md",
+      "!test"
     ],
     "directories": {
       "output": "dist",
